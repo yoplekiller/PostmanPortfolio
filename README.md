@@ -124,3 +124,6 @@ newman run "COUPON_API_TEST.postman_collection.json" \
 
 CI에서는 GitHub secret `COUPON_MOCK_URL`이 설정된 경우에만 이 테스트가 자동 실행됩니다.
 
+## 최근 정리 (2026-12-09)
+
+- 4월에 만든 테스트 결과 파일(`report.html`)이 저장소에 그대로 올라가 있어서 지웠습니다. 최신 결과는 매일 자동으로 새로 만들어져 위의 **View Test Report** 링크에 올라갑니다.
