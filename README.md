@@ -7,7 +7,8 @@
 
 Postman Collection을 작성하고 Newman CLI + GitHub Actions로 자동화한 API 테스트 포트폴리오입니다.
 ① TMDB(영화 데이터베이스) 실제 API 대상 테스트, ② 배달의민족 도메인 기반 유형 매트릭스를
-Postman Mock Server로 시뮬레이션한 테스트, 두 개 컬렉션으로 구성되어 있습니다.
+Postman Mock Server로 시뮬레이션한 테스트, ③ OpenAPI 명세 → AI 테스트케이스 생성,
+④ **직접 만든 커머스 주문 서비스(CommerceQAToolkit) API의 주문 → 배송 → 반품 흐름 + 인증 회귀 테스트**로 구성되어 있습니다.
 
 ## 1. TMDB API 테스트
 
@@ -123,6 +124,42 @@ newman run "COUPON_API_TEST.postman_collection.json" \
 ```
 
 CI에서는 GitHub secret `COUPON_MOCK_URL`이 설정된 경우에만 이 테스트가 자동 실행됩니다.
+
+---
+
+## 4. 직접 만든 커머스 서비스 API — 주문 흐름 + 인증 회귀 (2026-12-14)
+
+대상: [CommerceQAToolkit](https://github.com/yoplekiller/CommerceQAToolkit)(직접 만든 오픈마켓형 주문 서비스, FastAPI).
+남의 API(TMDB)나 Mock이 아니라 **내가 설계한 상태 전이·금액 규칙을 Postman으로 끝까지 따라가며 검증**하는 컬렉션입니다.
+
+**흐름** (요청 40개 · 검증 48개, 값은 collection 변수로 다음 요청에 넘김)
+
+| 폴더 | 검증 |
+|---|---|
+| 1. 회원 | 매 실행 새 이메일로 가입 → 같은 이메일 재가입 409 → 로그인 · 미가입 404 |
+| 2. 장바구니·결제 | 19,800원 무료배송 경계 안내 금액, 총액 = 상품 + 배송 − 할인, QA 도구로 쿠폰 발급 → 결제 → **재고 −2 · 장바구니 비움 · 쿠폰 사용 처리** |
+| 3. 판매자·택배사 | 토큰 없음 / 틀린 토큰 / **QA 토큰을 판매자 자리에** → 전부 401, 한 단계 건너뛰기 409, 배송 시작 후 고객 취소 409, 택배사 이력 |
+| 4. 반품 | 반품 승인 → **재고·쿠폰이 결제 전으로 한 번만 복구**(재승인 409), 이력 6단계 순서 |
+| 5. 주문 예외 | 품절 409, 수량 0·100 → 400, 1회 구매 제한 400, 취소 주문 구매확정 409 |
+| 6. 어드민 보안(S2 회귀) | 인증 없이 `PATCH /admin/products/1 {"price": 1}` → **401 + 가격 그대로** |
+
+**컬렉션이 실제로 잡는지 확인**: 같은 컬렉션을 인증 수정 **전** 커밋의 서버에 돌리면 48개 중 **8개 실패** —
+무인증 1원 가격 변경이 성공해 "가격 변화 없음"이 깨지고, 무인증 상태 변경이 주문을 이미 움직여서 다음 단계까지 실패합니다.
+수정 후 서버(로컬·CI)와 공개 데모에서는 48/48 통과.
+
+**CI**: 공개 데모를 건드리지 않도록, 워크플로가 CommerceQAToolkit 레포를 체크아웃해 **CI 안에서 서버를 띄운 뒤** Newman을 실행합니다(별도 job, 리포트는 artifact `commerce-toolkit-report`).
+
+### 실행 방법
+
+```bash
+# 로컬: CommerceQAToolkit 서버를 띄운 뒤 (uvicorn app.main:create_app --factory)
+newman run "COMMERCE_TOOLKIT_API_TEST.postman_collection.json" \
+  -e "COMMERCE_TOOLKIT_LOCAL_ENV.postman_environment.json"
+
+# 공개 데모: 토큰을 비워 두면 데모 서버 /config 에서 받아 옴 (첫 접속 30초 정도)
+newman run "COMMERCE_TOOLKIT_API_TEST.postman_collection.json" \
+  --env-var "base_url=https://commerce-qa-toolkit.onrender.com"
+```
 
 ## 최근 정리 (2026-12-09)
 
