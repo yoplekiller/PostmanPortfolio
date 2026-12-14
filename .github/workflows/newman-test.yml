@@ -76,3 +76,46 @@ jobs:
          with:
            name: coupon-mock-report
            path: coupon-report.html
+
+  # 직접 만든 CommerceQAToolkit을 CI 안에서 띄우고 주문 흐름 컬렉션 실행 (공개 데모는 건드리지 않음)
+  commerce-toolkit-api:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v4
+
+       - name: Checkout CommerceQAToolkit
+         uses: actions/checkout@v4
+         with:
+           repository: yoplekiller/CommerceQAToolkit
+           path: toolkit
+
+       - uses: actions/setup-python@v5
+         with:
+           python-version: "3.12"
+
+       - name: Start CommerceQAToolkit
+         working-directory: toolkit
+         env:
+           DB_PATH: ci.db
+           AUTO_SEED: "true"
+         run: |
+           pip install -r requirements.txt
+           nohup uvicorn app.main:create_app --factory --port 8000 > server.log 2>&1 &
+           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/products > /dev/null && exit 0; sleep 1; done
+           cat server.log; exit 1
+
+       - name: Install Newman
+         run: npm install -g newman newman-reporter-htmlextra
+
+       - name: Run Commerce Toolkit API Tests
+         run: |
+           newman run "COMMERCE_TOOLKIT_API_TEST.postman_collection.json" \
+             -e "COMMERCE_TOOLKIT_LOCAL_ENV.postman_environment.json" \
+             -r cli,htmlextra --reporter-htmlextra-export commerce-report.html
+
+       - name: Upload Commerce Report
+         if: always()
+         uses: actions/upload-artifact@v4
+         with:
+           name: commerce-toolkit-report
+           path: commerce-report.html
