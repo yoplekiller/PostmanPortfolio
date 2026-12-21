@@ -1449,6 +1449,24 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 12-22: 이 테스트는 4번 상품에 재고가 있어야 구매 제한(400)까지 간다. 재고 0이면 품절(409)이 먼저 걸림.",
+                  "// 이전 실행·수동 조작으로 DB에 남은 재고에 기대지 않도록, QA 도구로 재고를 먼저 채운다.",
+                  "pm.sendRequest({",
+                  "    url: pm.variables.replaceIn(\"{{base_url}}/qa/products/4/stock\"),",
+                  "    method: \"PUT\",",
+                  "    header: { \"Content-Type\": \"application/json\", \"X-QA-Token\": pm.variables.get(\"qa_token\") },",
+                  "    body: { mode: \"raw\", raw: JSON.stringify({ stock: 10 }) }",
+                  "}, (err, res) => {",
+                  "    if (err || res.code !== 200) console.warn(\"재고 준비 실패\", err || res.code);",
+                  "});"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
